@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Weekly model ring in the popover**: The ring graph draws the first weekly model limit (Fable in the Claude 5 era, the Opus slot before that) as a thin amber-to-orange-red orbit in the same colors as its row. It sits outside the 7-day ring, growing the graph area from 114pt to 128pt, or takes the 7-day ring's place when that ring is not shown. It follows the used/remaining toggle and refresh animations like the other rings, and appears only when that limit is selected for display (in custom mode it shows as 0% when there is no data). Later weekly models keep their rows only
+
 ### Fixed
 - **Launch at login showed a red "Not Found" on a fresh install**: Before the app has ever called `register()`, `SMAppService.mainApp.status` reports `.notFound`; it only becomes `.notRegistered` after a register/unregister round trip. The settings page rendered `.notFound` as an error (red cross, "Not Found"), so every new user saw what looked like a failure for the normal initial state, and it only turned into "Disabled" after toggling the setting on and off once. Both states now display as "Disabled". Genuine registration failures are unaffected: they surface when `register()` throws, through the existing error alert, and never depended on this label. The now-unused `launch.status.not_found` string is removed from all 7 languages
 

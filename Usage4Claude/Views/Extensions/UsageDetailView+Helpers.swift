@@ -109,7 +109,7 @@ extension UsageDetailView {
     }
 
     /// 外侧圆环的彩虹加载动画（逆时针旋转）
-    func outerRainbowLoadingAnimation() -> some View {
+    func outerRainbowLoadingAnimation(diameter: CGFloat) -> some View {
         Circle()
             .trim(from: 0, to: 0.7)
             .stroke(
@@ -119,44 +119,47 @@ extension UsageDetailView {
                 ),
                 style: StrokeStyle(lineWidth: 3, lineCap: .round)
             )
-            .frame(width: 114, height: 114)
+            .frame(width: diameter, height: diameter)
             .rotationEffect(.degrees(-rotationAngle))  // 逆时针旋转
     }
 
     /// 外侧圆环的虚线加载动画（逆时针旋转）
-    func outerDashedLoadingAnimation() -> some View {
+    func outerDashedLoadingAnimation(diameter: CGFloat, tint: Color) -> some View {
         Circle()
             .trim(from: 0, to: 1)
             .stroke(
-                Color.purple,  // 使用紫色系与7天限制主题一致
+                tint,
                 style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [8, 6])
             )
-            .frame(width: 114, height: 114)
+            .frame(width: diameter, height: diameter)
             .rotationEffect(.degrees(-rotationAngle))  // 逆时针旋转
     }
 
     /// 外侧圆环的脉冲加载动画（逆时针旋转）
-    func outerPulseLoadingAnimation() -> some View {
+    func outerPulseLoadingAnimation(diameter: CGFloat, tint: Color) -> some View {
         Circle()
             .trim(from: 0, to: 0.4)
             .stroke(
-                Color.purple.opacity(0.6),  // 使用紫色系与7天限制主题一致
+                tint.opacity(0.6),
                 style: StrokeStyle(lineWidth: 3, lineCap: .round)
             )
-            .frame(width: 114, height: 114)
+            .frame(width: diameter, height: diameter)
             .rotationEffect(.degrees(-rotationAngle * 0.7))  // 慢速逆时针旋转
     }
 
-    /// 外侧圆环加载动画视图（根据claudeAnimationType返回对应效果）
+    /// 外侧细环加载动画视图（根据claudeAnimationType返回对应效果）
+    /// - Parameters:
+    ///   - diameter: 细环直径（7 天环 114；每周模型环可能在更外一圈）
+    ///   - tint: 虚线/脉冲效果的主题色（7 天为紫色，每周模型如 Fable 为橙色）
     @ViewBuilder
-    func outerLoadingAnimation() -> some View {
+    func outerLoadingAnimation(diameter: CGFloat = 114, tint: Color = .purple) -> some View {
         switch claudeAnimationType {
         case .rainbow:
-            outerRainbowLoadingAnimation()
+            outerRainbowLoadingAnimation(diameter: diameter)
         case .dashed:
-            outerDashedLoadingAnimation()
+            outerDashedLoadingAnimation(diameter: diameter, tint: tint)
         case .pulse:
-            outerPulseLoadingAnimation()
+            outerPulseLoadingAnimation(diameter: diameter, tint: tint)
         }
     }
 

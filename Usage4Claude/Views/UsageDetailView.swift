@@ -10,6 +10,14 @@ import SwiftUI
 
 /// 用量详情视图
 /// 显示 Claude 的当前使用情况，包括百分比进度条、倒计时和重置时间
+/// 弹窗圆环图的细环轨道直径（主环 100，线宽 10）
+enum UsageRingLayout {
+    /// 第一圈细环，也是默认图表区高度
+    static let firstOrbitDiameter: CGFloat = 114
+    /// 第二圈细环（7 天环外侧的每周模型环）
+    static let secondOrbitDiameter: CGFloat = 128
+}
+
 struct UsageDetailView: View {
     @Binding var usageData: UsageData?
     @Binding var codexUsageData: CodexUsageData?
@@ -136,7 +144,7 @@ struct UsageDetailView: View {
         let rowCount = activeCount == 1 ? 2 : activeCount
         let textHeight = CGFloat(rowCount) * rowHeight + CGFloat(max(0, rowCount - 1)) * spacing
 
-        return baseHeight + textHeight
+        return baseHeight + textHeight + claudeGraphExtraHeight
     }
 
     /// Codex-only 模式的动态高度
@@ -175,7 +183,66 @@ struct UsageDetailView: View {
         let rowHeight: CGFloat = 26
         let spacing: CGFloat = 5
         let rowsHeight = CGFloat(maxRows) * rowHeight + CGFloat(max(0, maxRows - 1)) * spacing
-        return 190 + rowsHeight
+        return 190 + rowsHeight + claudeGraphExtraHeight
+    }
+
+    // MARK: - Ring Layout
+
+    /// 7 天细环的用量；仅在 5 小时与 7 天同时显示时作为外环出现（7 天单独显示时它就是主环）
+    private func sevenDayRingPercentage(data: UsageData) -> Double? {
+        guard activeDisplayTypes.contains(.fiveHour), activeDisplayTypes.contains(.sevenDay) else { return nil }
+        return data.sevenDay?.percentage
+            ?? (UserSettings.shared.shouldShowCustomPlaceholderInPopover ? 0 : nil)
+    }
+
+    /// 每周模型细环的用量，取第一个模型槽（Claude 5 时代即 Fable）
+    private func weeklyModelRingPercentage(data: UsageData) -> Double? {
+        guard activeDisplayTypes.contains(.opusWeekly) else { return nil }
+        return data.opus?.percentage
+            ?? (UserSettings.shared.shouldShowCustomPlaceholderInPopover ? 0 : nil)
+    }
+
+    /// Claude 图表区高度：圆环图同时画出 7 天环和每周模型环时多占一圈
+    private var claudeGraphHeight: CGFloat {
+        guard UserSettings.shared.graphDisplayType == .ring,
+              let data = usageData,
+              getPrimaryLimitData(data: data, activeTypes: activeDisplayTypes) != nil,
+              sevenDayRingPercentage(data: data) != nil,
+              weeklyModelRingPercentage(data: data) != nil
+        else { return UsageRingLayout.firstOrbitDiameter }
+        return UsageRingLayout.secondOrbitDiameter
+    }
+
+    private var claudeGraphExtraHeight: CGFloat {
+        claudeGraphHeight - UsageRingLayout.firstOrbitDiameter
+    }
+
+    /// 主环外侧的细环（7 天 / 每周模型）：灰色底轨 + 用量弧，刷新时换成加载动画
+    @ViewBuilder
+    private func thinOuterRing(
+        usedPercentage: Double,
+        diameter: CGFloat,
+        color: Color,
+        loadingTint: Color
+    ) -> some View {
+        let range = UsageRingDisplay.displayedTrimRange(
+            usedPercentage: usedPercentage,
+            showRemainingMode: showRemainingMode
+        )
+
+        Circle()
+            .stroke(Color.gray.opacity(0.15), lineWidth: 3)
+            .frame(width: diameter, height: diameter)
+
+        if isClaudeRefreshing {
+            outerLoadingAnimation(diameter: diameter, tint: loadingTint)
+        } else {
+            UsageRingArc(range)
+                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .frame(width: diameter, height: diameter)
+                .rotationEffect(.degrees(-90))
+                .animation(UsageRingDisplay.toggleAnimation, value: range)
+        }
     }
 
     private var contentSpacing: CGFloat {
@@ -297,36 +364,25 @@ struct UsageDetailView: View {
                                         )
                                 }
 
-                                if activeDisplayTypes.contains(.fiveHour) &&
-                                   activeDisplayTypes.contains(.sevenDay) {
-                                    let sevenDayPercentage = data.sevenDay?.percentage ?? (UserSettings.shared.shouldShowCustomPlaceholderInPopover ? 0 : nil)
+                                if let percentage = sevenDayRingPercentage(data: data) {
+                                    thinOuterRing(
+                                        usedPercentage: percentage,
+                                        diameter: UsageRingLayout.firstOrbitDiameter,
+                                        color: colorForSevenDay(percentage),
+                                        loadingTint: .purple
+                                    )
+                                }
 
-                                    if let percentage = sevenDayPercentage {
-                                        let outerRingRange = UsageRingDisplay.displayedTrimRange(
-                                            usedPercentage: percentage,
-                                            showRemainingMode: showRemainingMode
-                                        )
-
-                                        Circle()
-                                            .stroke(Color.gray.opacity(0.15), lineWidth: 3)
-                                            .frame(width: 114, height: 114)
-
-                                        if isClaudeRefreshing {
-                                            outerLoadingAnimation()
-                                        } else {
-                                            UsageRingArc(outerRingRange)
-                                                .stroke(
-                                                    colorForSevenDay(percentage),
-                                                    style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                                                )
-                                                .frame(width: 114, height: 114)
-                                                .rotationEffect(.degrees(-90))
-                                                .animation(
-                                                    UsageRingDisplay.toggleAnimation,
-                                                    value: outerRingRange
-                                                )
-                                        }
-                                    }
+                                // 每周模型（如 Fable）细环：有 7 天外环时再往外一圈，否则占用 7 天外环的位置
+                                if let percentage = weeklyModelRingPercentage(data: data) {
+                                    thinOuterRing(
+                                        usedPercentage: percentage,
+                                        diameter: sevenDayRingPercentage(data: data) == nil
+                                            ? UsageRingLayout.firstOrbitDiameter
+                                            : UsageRingLayout.secondOrbitDiameter,
+                                        color: Color(UsageColorScheme.opusWeeklyColor(percentage)),
+                                        loadingTint: .orange
+                                    )
                                 }
 
                                 DetailUsageRingCenterText(
@@ -346,7 +402,7 @@ struct UsageDetailView: View {
                         .contentShape(Rectangle())
                     }
                 }
-                .frame(height: 114)
+                .frame(height: claudeGraphHeight)
                 .onTapGesture {
                     if refreshState.canRefresh && !refreshState.isRefreshing {
                         onMenuAction?(.refreshClaude)
